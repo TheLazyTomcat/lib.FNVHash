@@ -108,6 +108,11 @@ const
       0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0);
 
 //------------------------------------------------------------------------------
+{
+  All following initial values can also be obtained by hashing ASCII-encoded
+  string "chongo <Landon Curt Noll> /\../\" (without the quotes) using FNV-0
+  algorithm and corresponding size.
+}
 const      
   InitialFNV32: TFNV32 = ($C5,$9D,$1C,$81);
 
@@ -170,7 +175,6 @@ type
   }
     class procedure HashSwapEndian(var Hash); virtual;
     class Function HashCompare(const A,B): Integer; virtual;
-    class Function HashSame(const A,B): Boolean; virtual;
     class Function HashAsString(const Hash): String; virtual;
     class procedure HashFromString(const Str: String; out Hash); virtual;
   public
@@ -572,23 +576,6 @@ end;
 
 //------------------------------------------------------------------------------
 
-class Function TFNVBaseHash.HashSame(const A,B): Boolean;
-var
-  AOverlay: TFNVHashOverlay absolute A;
-  BOverlay: TFNVHashOverlay absolute B;
-  i:        Integer;
-begin
-Result := True;
-For i := Pred(HashSize) downto 0 do
-  If AOverlay[i] <> BOverlay[i] then
-    begin
-      Result := False;
-      Break{For i};
-    end;
-end;
-
-//------------------------------------------------------------------------------
-
 class Function TFNVBaseHash.HashAsString(const Hash): String;
 var
   HashOverlay:  TFNVHashOverlay absolute Hash;
@@ -816,10 +803,16 @@ end;
 
 Function TFNV32Hash.Compare(Hash: THashBase): Integer;
 var
-  Temp: TFNV32;
+  Local:  TFNV32;
+  Remote: TFNV32;
 begin
-Temp := FNV32FromSys(fFNV32Value);
-Result := HashCompare(Temp,Hash);
+If Hash is TFNV32Hash then
+  begin
+    Local := FNV32FromSys(fFNV32Value);
+    Remote := TFNV32Hash(Hash).FNV32;
+    Result := HashCompare(Local,Remote);    
+  end
+else raise EFNVIncompatibleClass.CreateFmt('TFNV32Hash.Compare: Incompatible class (%s).',[Hash.ClassName]);
 end;
 
 //------------------------------------------------------------------------------
@@ -1073,10 +1066,16 @@ end;
 
 Function TFNV64Hash.Compare(Hash: THashBase): Integer;
 var
-  Temp: TFNV64;
+  Local:  TFNV64;
+  Remote: TFNV64;
 begin
-Temp := FNV64FromSys(fFNV64Value);
-Result := HashCompare(Temp,Hash);
+If Hash is TFNV64Hash then
+  begin
+    Local := FNV64FromSys(fFNV64Value);
+    Remote := TFNV64Hash(Hash).FNV64;
+    Result := HashCompare(Local,Remote);
+  end
+else raise EFNVIncompatibleClass.CreateFmt('TFNV64Hash.Compare: Incompatible class (%s).',[Hash.ClassName]);
 end;
 
 //------------------------------------------------------------------------------
@@ -1316,10 +1315,16 @@ end;
 
 Function TFNV128Hash.Compare(Hash: THashBase): Integer;
 var
-  Temp: TFNV128;
+  Local:  TFNV128;
+  Remote: TFNV128;
 begin
-Temp := FNV128FromSys(fFNV128Value);
-Result := HashCompare(Temp,Hash);
+If Hash is TFNV128Hash then
+  begin
+    Local := FNV128FromSys(fFNV128Value);
+    Remote := TFNV128Hash(Hash).FNV128;
+    Result := HashCompare(Local,Remote);
+  end
+else raise EFNVIncompatibleClass.CreateFmt('TFNV128Hash.Compare: Incompatible class (%s).',[Hash.ClassName]);
 end;
 
 //------------------------------------------------------------------------------
@@ -1560,10 +1565,16 @@ end;
 
 Function TFNV256Hash.Compare(Hash: THashBase): Integer;
 var
-  Temp: TFNV256;
+  Local:  TFNV256;
+  Remote: TFNV256;
 begin
-Temp := FNV256FromSys(fFNV256Value);
-Result := HashCompare(Temp,Hash);
+If Hash is TFNV256Hash then
+  begin
+    Local := FNV256FromSys(fFNV256Value);
+    Remote := TFNV256Hash(Hash).FNV256;
+    Result := HashCompare(Local,Remote);
+  end
+else raise EFNVIncompatibleClass.CreateFmt('TFNV256Hash.Compare: Incompatible class (%s).',[Hash.ClassName]);
 end;
 
 //------------------------------------------------------------------------------
@@ -1805,10 +1816,16 @@ end;
 
 Function TFNV512Hash.Compare(Hash: THashBase): Integer;
 var
-  Temp: TFNV512;
+  Local:  TFNV512;
+  Remote: TFNV512;
 begin
-Temp := FNV512FromSys(fFNV512Value);
-Result := HashCompare(Temp,Hash);
+If Hash is TFNV512Hash then
+  begin
+    Local := FNV512FromSys(fFNV512Value);
+    Remote := TFNV512Hash(Hash).FNV512;
+    Result := HashCompare(Local,Remote);
+  end
+else raise EFNVIncompatibleClass.CreateFmt('TFNV512Hash.Compare: Incompatible class (%s).',[Hash.ClassName]);
 end;
 
 //------------------------------------------------------------------------------
@@ -2052,10 +2069,16 @@ end;
 
 Function TFNV1024Hash.Compare(Hash: THashBase): Integer;
 var
-  Temp: TFNV1024;
+  Local:  TFNV1024;
+  Remote: TFNV1024;
 begin
-Temp := FNV1024FromSys(fFNV1024Value);
-Result := HashCompare(Temp,Hash);
+If Hash is TFNV1024Hash then
+  begin
+    Local := FNV1024FromSys(fFNV1024Value);
+    Remote := TFNV1024Hash(Hash).FNV1024;
+    Result := HashCompare(Local,Remote);
+  end
+else raise EFNVIncompatibleClass.CreateFmt('TFNV1024Hash.Compare: Incompatible class (%s).',[Hash.ClassName]);
 end;
 
 //------------------------------------------------------------------------------
