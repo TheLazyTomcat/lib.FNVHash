@@ -1,3 +1,63 @@
+{-------------------------------------------------------------------------------
+
+  This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+-------------------------------------------------------------------------------}
+{===============================================================================
+
+  Fowler–Noll–Vo (FNV) hash
+
+    This unit provides a mean of computing FNV hash of any provided data. Hash
+    widths of 32, 64, 128, 256, 512 and 1024 bits are all provided. Also,
+    algorithms of version 0, 1 and 1a are implemented and can be selected for
+    each and every width variant.
+
+                               --- DISCLAIMER ---                                                                                       
+
+    Implementation is somewhat naive and the entire thing was written without
+    access to any relevant documentation (ie. no internet, completely offline).
+    Only source of information was a Wikipedia page - which is not ideal, to
+    say the least.
+    This all means that some things might be wrong or missing. If you find any
+    problem, please let me know.
+
+  Version 1.0 (2026-03-04)
+
+  Last change 2026-03-04
+
+  ©2026 František Milt
+
+  Contacts:
+    František Milt: frantisek.milt@gmail.com
+
+  Support:
+    If you find this code useful, please consider supporting its author(s) by
+    making a small donation using the following link(s):
+
+      https://www.paypal.me/FMilt
+
+  Changelog:
+    For detailed changelog and history please refer to this git repository:
+
+      github.com/TheLazyTomcat/Lib.FNVHash
+
+  Dependencies:
+    AuxTypes - github.com/TheLazyTomcat/Lib.AuxTypes
+    HashBase - github.com/TheLazyTomcat/Lib.HashBase
+
+  Indirect dependencies:
+    AuxClasses         - github.com/TheLazyTomcat/Lib.AuxClasses
+    AuxExceptions      - github.com/TheLazyTomcat/Lib.AuxExceptions
+    ListUtils          - github.com/TheLazyTomcat/Lib.ListUtils
+    SimpleCPUID        - github.com/TheLazyTomcat/Lib.SimpleCPUID
+    StaticMemoryStream - github.com/TheLazyTomcat/Lib.StaticMemoryStream
+    StrRect            - github.com/TheLazyTomcat/Lib.StrRect
+    UInt64Utils        - github.com/TheLazyTomcat/Lib.UInt64Utils
+    WinFileInfo        - github.com/TheLazyTomcat/Lib.WinFileInfo
+
+===============================================================================}
 unit FNVHash;
 
 {$IF defined(CPU64) or defined(CPU64BITS)}
@@ -11,6 +71,7 @@ unit FNVHash;
 {$IFDEF FPC}
   {$MODE ObjFPC}
   {$MODESWITCH ClassicProcVars+}
+  {$MODESWITCH DuplicateLocals+}
 {$ENDIF}
 {$H+}
 
@@ -65,14 +126,16 @@ type
   TFNV1024 = packed array[0..127] of UInt8;
   PFNV1024 = ^TFNV32;
 
+//------------------------------------------------------------------------------
+type  
   TFNV32Sys = UInt32;
   PFNV32Sys = ^TFNV32Sys;
 
   TFNV64Sys = UInt64;
   PFNV64Sys = ^TFNV64Sys;
 {
-  There is no point in declaring completely new types, they would end-up as
-  an array of something anyway.
+  There is no point in declaring completely new types for larger hashes, they
+  would end-up as an array of something anyway.
 }
   TFNV128Sys = type TFNV128;
   PFNV128Sys = ^TFNV128Sys;
@@ -157,6 +220,7 @@ type
   protected
     fHashAlgorithm: TFNVHashAlgorithm;
     fProcessBuffer: procedure(const Buffer; Size: TMemSize) of object;
+    procedure ForceHashAlgorithm(NewValue: TFNVHashAlgorithm); virtual;
     procedure SetHashAlgorithm(NewValue: TFNVHashAlgorithm); virtual;
     procedure ProcessBuffer_FNV_0(const Buffer; Size: TMemSize); virtual; abstract;
   {
@@ -181,6 +245,7 @@ type
     class Function HashEndianness: THashEndianness; override;
     class Function HashFinalization: Boolean; override;
     Function HashName: String; reintroduce; virtual;  // must not be class method here
+    constructor CreateAndInitFrom(Hash: THashBase); overload; override;
     property HashAlgorithm: TFNVHashAlgorithm read fHashAlgorithm write SetHashAlgorithm;
   end;
 
@@ -210,7 +275,16 @@ type
     class Function HashSize: TMemSize; override;
     Function HashName: String; override;
     constructor CreateAndInitFrom(Hash: THashBase); overload; override;
-    constructor CreateAndInitFrom(Hash: TFNV32); overload; virtual;
+  {
+    CreateAndInitFrom
+
+    Parameter Algorithm is here for situations where one wants to continue
+    processing from given Hash, but with non-default algorithm - HashAlgorithm
+    property cannot be changed (would raise an EFNVInvalidState exception)
+    after Init, which is implicitly called by this constructor. So to allow
+    for non-def algorithm, it must be selected here.
+  }
+    constructor CreateAndInitFrom(Hash: TFNV32; HashAlgorithm: TFNVHashAlgorithm = algFNV1a); overload; virtual;
     procedure Init; override;
     Function Compare(Hash: THashBase): Integer; override;
     Function AsString: String; override;
@@ -248,7 +322,7 @@ type
     class Function HashSize: TMemSize; override;
     Function HashName: String; override;
     constructor CreateAndInitFrom(Hash: THashBase); overload; override;
-    constructor CreateAndInitFrom(Hash: TFNV64); overload; virtual;
+    constructor CreateAndInitFrom(Hash: TFNV64; HashAlgorithm: TFNVHashAlgorithm = algFNV1a); overload; virtual;
     procedure Init; override;
     Function Compare(Hash: THashBase): Integer; override;
     Function AsString: String; override;
@@ -286,7 +360,7 @@ type
     class Function HashSize: TMemSize; override;
     Function HashName: String; override;
     constructor CreateAndInitFrom(Hash: THashBase); overload; override;
-    constructor CreateAndInitFrom(Hash: TFNV128); overload; virtual;
+    constructor CreateAndInitFrom(Hash: TFNV128; HashAlgorithm: TFNVHashAlgorithm = algFNV1a); overload; virtual;
     procedure Init; override;
     Function Compare(Hash: THashBase): Integer; override;
     Function AsString: String; override;
@@ -324,7 +398,7 @@ type
     class Function HashSize: TMemSize; override;
     Function HashName: String; override;
     constructor CreateAndInitFrom(Hash: THashBase); overload; override;
-    constructor CreateAndInitFrom(Hash: TFNV256); overload; virtual;
+    constructor CreateAndInitFrom(Hash: TFNV256; HashAlgorithm: TFNVHashAlgorithm = algFNV1a); overload; virtual;
     procedure Init; override;
     Function Compare(Hash: THashBase): Integer; override;
     Function AsString: String; override;
@@ -362,7 +436,7 @@ type
     class Function HashSize: TMemSize; override;
     Function HashName: String; override;
     constructor CreateAndInitFrom(Hash: THashBase); overload; override;
-    constructor CreateAndInitFrom(Hash: TFNV512); overload; virtual;
+    constructor CreateAndInitFrom(Hash: TFNV512; HashAlgorithm: TFNVHashAlgorithm = algFNV1a); overload; virtual;
     procedure Init; override;
     Function Compare(Hash: THashBase): Integer; override;
     Function AsString: String; override;
@@ -400,7 +474,7 @@ type
     class Function HashSize: TMemSize; override;
     Function HashName: String; override;
     constructor CreateAndInitFrom(Hash: THashBase); overload; override;
-    constructor CreateAndInitFrom(Hash: TFNV1024); overload; virtual;
+    constructor CreateAndInitFrom(Hash: TFNV1024; HashAlgorithm: TFNVHashAlgorithm = algFNV1a); overload; virtual;
     procedure Init; override;
     Function Compare(Hash: THashBase): Integer; override;
     Function AsString: String; override;
@@ -411,6 +485,86 @@ type
     property FNV1024: TFNV1024 read GetFNV1024;
     property FNV1024Sys: TFNV1024Sys read fFNV1024Value;
   end;
+
+{===============================================================================
+--------------------------------------------------------------------------------
+                              Procedural interface
+--------------------------------------------------------------------------------
+===============================================================================}
+{
+  All implemented functions in procedural interface are only wrappers around
+  TFNVbHash objects.
+  Only functions for 32bit and 64bit FNV variants are provided - simply because
+  I do not expect anyone to use larger variants (or this unit at all, when we
+  are at it :/). But if any demand arises, I can easily add them.
+}
+{===============================================================================
+    Procedural interface - 32bit hash declaration
+===============================================================================}
+
+Function FNV32ToStr(Hash: TFNV32): String;
+Function StrToFNV32(const Str: String): TFNV32;
+Function TryStrToFNV32(const Str: String; out Hash: TFNV32): Boolean;
+Function StrToFNV32Def(const Str: String; Default: TFNV32): TFNV32;
+
+Function CompareFNV32(A,B: TFNV32): Integer;
+Function SameFNV32(A,B: TFNV32): Boolean;
+
+//------------------------------------------------------------------------------
+
+Function BufferFNV32(Hash: TFNV32; const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32; overload;
+Function BufferFNV32(const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32; overload;
+
+Function AnsiStringFNV32(const Str: AnsiString; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+Function WideStringFNV32(const Str: WideString; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+Function StringFNV32(const Str: String; Algorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+
+Function StreamFNV32(Stream: TStream; Count: Int32 = -1; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+Function FileFNV32(const FileName: String; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+
+//------------------------------------------------------------------------------
+type
+  TFNV32Context = type Pointer;
+
+Function FNV32_Init(HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32Context;
+procedure FNV32_Update(var Context: TFNV32Context; const Buffer; Size: TMemSize);
+Function FNV32_Final(var Context: TFNV32Context; const Buffer; Size: TMemSize): TFNV32; overload;
+Function FNV32_Final(var Context: TFNV32Context): TFNV32; overload;
+Function FNV32_Hash(const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+
+{===============================================================================
+    Procedural interface - 64bit hash declaration
+===============================================================================}
+
+Function FNV64ToStr(Hash: TFNV64): String;
+Function StrToFNV64(const Str: String): TFNV64;
+Function TryStrToFNV64(const Str: String; out Hash: TFNV64): Boolean;
+Function StrToFNV64Def(const Str: String; Default: TFNV64): TFNV64;
+
+Function CompareFNV64(A,B: TFNV64): Integer;
+Function SameFNV64(A,B: TFNV64): Boolean;
+
+//------------------------------------------------------------------------------
+
+Function BufferFNV64(Hash: TFNV64; const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64; overload;
+Function BufferFNV64(const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64; overload;
+
+Function AnsiStringFNV64(const Str: AnsiString; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+Function WideStringFNV64(const Str: WideString; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+Function StringFNV64(const Str: String; Algorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+
+Function StreamFNV64(Stream: TStream; Count: Int64 = -1; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+Function FileFNV64(const FileName: String; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+
+//------------------------------------------------------------------------------
+type
+  TFNV64Context = type Pointer;
+
+Function FNV64_Init(HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64Context;
+procedure FNV64_Update(var Context: TFNV64Context; const Buffer; Size: TMemSize);
+Function FNV64_Final(var Context: TFNV64Context; const Buffer; Size: TMemSize): TFNV64; overload;
+Function FNV64_Final(var Context: TFNV64Context): TFNV64; overload;
+Function FNV64_Hash(const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
 
 implementation
 
@@ -430,7 +584,7 @@ uses
   Following function takes two untyped arguments (A and B) and treats them as
   unsigned integers of given size (must be multiple of two for 32bit code and
   four for 64bit code) with system endianness, multiplies them and then returns
-  low-order part of result of the same size in output parameter R, truncating
+  low-order part of result with given size in output parameter R, truncating
   overflow into high-order places.
 }
 
@@ -501,17 +655,23 @@ type
     TFNVBaseHash - protected methods
 -------------------------------------------------------------------------------}
 
+procedure TFNVBaseHash.ForceHashAlgorithm(NewValue: TFNVHashAlgorithm);
+begin
+fHashAlgorithm := NewValue;
+If fHashAlgorithm = algFNV1a then
+  fProcessBuffer := ProcessBuffer_FNV_1a
+else
+  fProcessBuffer := ProcessBuffer_FNV_0;
+end;
+
+//------------------------------------------------------------------------------
+
 procedure TFNVBaseHash.SetHashAlgorithm(NewValue: TFNVHashAlgorithm);
 begin
 If not Initialized or Finalized then
-  begin
-    fHashAlgorithm := NewValue;
-    If fHashAlgorithm = algFNV1a then
-      fProcessBuffer := ProcessBuffer_FNV_1a
-    else
-      fProcessBuffer := ProcessBuffer_FNV_0;
-  end
-else raise EFNVInvalidState.Create('TFNVBaseHash.SetHashAlgorithm: Cannot change algorithm during processing.');
+  ForceHashAlgorithm(NewValue)
+else
+  raise EFNVInvalidState.Create('TFNVBaseHash.SetHashAlgorithm: Cannot change algorithm during processing.');
 end;
 
 //------------------------------------------------------------------------------
@@ -560,8 +720,8 @@ begin
 Result := 0;
 {
   FNV hashes are stored with little endianness, meaning first byte in memory
-  is the least significant. But when comparing, we must first compare the most
-  significant bytes, therefore going backwards.
+  is the least significant. But when comparing, we must compare the most
+  significant bytes first, therefore going backwards.
 }
 For i := Pred(HashSize) downto 0 do
   If AOverlay[i] <> BOverlay[i] then
@@ -600,10 +760,10 @@ var
   WorkStr:      String;
   i:            Integer;
 begin
-HashLength := HashSize;
+HashLength := Integer(HashSize);
 If Length(Str) < (HashLength * 2) then
   WorkStr := StringOfChar('0',(HashLength * 2) - Length(Str)) + Str
-else If Length(Str) > Integer(HashLength * 2) then
+else If Length(Str) > (HashLength * 2) then
   WorkStr := Copy(Str,Length(Str) - Pred(HashLength * 2),HashLength * 2)
 else
   WorkStr := Str;
@@ -640,6 +800,17 @@ else
 end;
 end;
 
+//------------------------------------------------------------------------------
+
+constructor TFNVBaseHash.CreateAndInitFrom(Hash: THashBase);
+begin
+inherited CreateAndInitFrom(Hash);
+If Hash is TFNVBaseHash then
+  ForceHashAlgorithm(TFNVBaseHash(Hash).HashAlgorithm)
+else
+  raise EFNVIncompatibleClass.CreateFmt('TFNVBaseHash.CreateAndInitFrom: Incompatible class (%s).',[Hash.ClassName]);
+end;
+
 
 {===============================================================================
 --------------------------------------------------------------------------------
@@ -664,6 +835,7 @@ end;
 //------------------------------------------------------------------------------
 {$IFDEF OveflowChecks}{$Q-}{$ENDIF}
 
+// overflows are disabled because of the multiplication
 procedure TFNV32Hash.ProcessBuffer_FNV_0(const Buffer; Size: TMemSize);
 var
   Buff: PByte;
@@ -782,9 +954,10 @@ end;
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-constructor TFNV32Hash.CreateAndInitFrom(Hash: TFNV32);
+constructor TFNV32Hash.CreateAndInitFrom(Hash: TFNV32; HashAlgorithm: TFNVHashAlgorithm = algFNV1a);
 begin
 CreateAndInit;
+ForceHashAlgorithm(HashAlgorithm);
 fFNV32Value := FNV32ToSys(Hash);
 end;
 
@@ -1045,9 +1218,10 @@ end;
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-constructor TFNV64Hash.CreateAndInitFrom(Hash: TFNV64);
+constructor TFNV64Hash.CreateAndInitFrom(Hash: TFNV64; HashAlgorithm: TFNVHashAlgorithm = algFNV1a);
 begin
 CreateAndInit;
+ForceHashAlgorithm(HashAlgorithm);
 fFNV64Value := FNV64ToSys(Hash);
 end;
 
@@ -1294,9 +1468,10 @@ end;
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-constructor TFNV128Hash.CreateAndInitFrom(Hash: TFNV128);
+constructor TFNV128Hash.CreateAndInitFrom(Hash: TFNV128; HashAlgorithm: TFNVHashAlgorithm = algFNV1a);
 begin
 CreateAndInit;
+ForceHashAlgorithm(HashAlgorithm);
 fFNV128Value := FNV128ToSys(Hash);
 end;
 
@@ -1544,9 +1719,10 @@ end;
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-constructor TFNV256Hash.CreateAndInitFrom(Hash: TFNV256);
+constructor TFNV256Hash.CreateAndInitFrom(Hash: TFNV256; HashAlgorithm: TFNVHashAlgorithm = algFNV1a);
 begin
 CreateAndInit;
+ForceHashAlgorithm(HashAlgorithm);
 fFNV256Value := FNV256ToSys(Hash);
 end;
 
@@ -1795,9 +1971,10 @@ end;
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-constructor TFNV512Hash.CreateAndInitFrom(Hash: TFNV512);
+constructor TFNV512Hash.CreateAndInitFrom(Hash: TFNV512; HashAlgorithm: TFNVHashAlgorithm = algFNV1a);
 begin
 CreateAndInit;
+ForceHashAlgorithm(HashAlgorithm);
 fFNV512Value := FNV512ToSys(Hash);
 end;
 
@@ -2048,9 +2225,10 @@ end;
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-constructor TFNV1024Hash.CreateAndInitFrom(Hash: TFNV1024);
+constructor TFNV1024Hash.CreateAndInitFrom(Hash: TFNV1024; HashAlgorithm: TFNVHashAlgorithm = algFNV1a);
 begin
 CreateAndInit;
+ForceHashAlgorithm(HashAlgorithm);
 fFNV1024Value := FNV1024ToSys(Hash);
 end;
 
@@ -2142,6 +2320,556 @@ case Endianness of
 else
  {heDefault}
   fFNV1024Value := FNV1024ToSys(Temp);
+end;
+end;
+
+
+{===============================================================================
+--------------------------------------------------------------------------------
+                              Procedural interface
+--------------------------------------------------------------------------------
+===============================================================================}
+{===============================================================================
+    Procedural interface - 32bit hash implementation
+===============================================================================}
+{-------------------------------------------------------------------------------
+    Procedural interface - 32bit hash utility functions
+-------------------------------------------------------------------------------}
+
+Function FNV32ToStr(Hash: TFNV32): String;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.CreateAndInitFrom(Hash);
+try
+  Result := Hasher.AsString;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function StrToFNV32(const Str: String): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.FromString(Str);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function TryStrToFNV32(const Str: String; out Hash: TFNV32): Boolean;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Result := Hasher.TryFromString(Str);
+  If Result then
+    Hash := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function StrToFNV32Def(const Str: String; Default: TFNV32): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.FromStringDef(Str,Default);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function CompareFNV32(A,B: TFNV32): Integer;
+var
+  HasherA:  TFNV32Hash;
+  HasherB:  TFNV32Hash;
+begin
+HasherA := TFNV32Hash.CreateAndInitFrom(A);
+try
+  HasherB := TFNV32Hash.CreateAndInitFrom(B);
+  try
+    Result := HasherA.Compare(HasherB);
+  finally
+    HasherB.Free;
+  end;
+finally
+  HasherA.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function SameFNV32(A,B: TFNV32): Boolean;
+var
+  HasherA:  TFNV32Hash;
+  HasherB:  TFNV32Hash;
+begin
+HasherA := TFNV32Hash.CreateAndInitFrom(A);
+try
+  HasherB := TFNV32Hash.CreateAndInitFrom(B);
+  try
+    Result := HasherA.Same(HasherB);
+  finally
+    HasherB.Free;
+  end;
+finally
+  HasherA.Free;
+end;
+end;
+
+{-------------------------------------------------------------------------------
+    Procedural interface - 32bit hash processing functions
+-------------------------------------------------------------------------------}
+
+Function BufferFNV32(Hash: TFNV32; const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.CreateAndInitFrom(Hash,HashAlgorithm);
+try
+  Hasher.Final(Buffer,Size);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function BufferFNV32(const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashBuffer(Buffer,Size);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function AnsiStringFNV32(const Str: AnsiString; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashAnsiString(Str);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function WideStringFNV32(const Str: WideString; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashWideString(Str);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function StringFNV32(const Str: String; Algorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.HashAlgorithm := Algorithm;
+  Hasher.HashString(Str);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function StreamFNV32(Stream: TStream; Count: Int32 = -1; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashStream(Stream,Count);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function FileFNV32(const FileName: String; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashFile(FileName);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+{-------------------------------------------------------------------------------
+    Procedural interface - 32bit hash context functions
+-------------------------------------------------------------------------------}
+
+Function FNV32_Init(HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32Context;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+Hasher.HashAlgorithm := HashAlgorithm;
+Hasher.Init;
+Result := TFNV32Context(Hasher);
+end;
+
+//------------------------------------------------------------------------------
+
+procedure FNV32_Update(var Context: TFNV32Context; const Buffer; Size: TMemSize);
+begin
+TFNV32Hash(Context).Update(Buffer,Size);
+end;
+
+//------------------------------------------------------------------------------
+
+Function FNV32_Final(var Context: TFNV32Context; const Buffer; Size: TMemSize): TFNV32;
+begin
+FNV32_Update(Context,Buffer,Size);
+Result := FNV32_Final(Context);
+end;
+
+//------------------------------------------------------------------------------
+
+Function FNV32_Final(var Context: TFNV32Context): TFNV32;
+begin
+TFNV32Hash(Context).Final;
+Result := TFNV32Hash(Context).FNV32;
+FreeAndNil(TFNV32Hash(Context));
+end;
+
+//------------------------------------------------------------------------------
+
+Function FNV32_Hash(const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV32;
+var
+  Hasher: TFNV32Hash;
+begin
+Hasher := TFNV32Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashBuffer(Buffer,Size);
+  Result := Hasher.FNV32;
+finally
+  Hasher.Free;
+end;
+end;
+
+{===============================================================================
+    Procedural interface - 64bit hash implementation
+===============================================================================}
+{-------------------------------------------------------------------------------
+    Procedural interface - 64bit hash utility functions
+-------------------------------------------------------------------------------}
+
+Function FNV64ToStr(Hash: TFNV64): String;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.CreateAndInitFrom(Hash);
+try
+  Result := Hasher.AsString;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function StrToFNV64(const Str: String): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.FromString(Str);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function TryStrToFNV64(const Str: String; out Hash: TFNV64): Boolean;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Result := Hasher.TryFromString(Str);
+  If Result then
+    Hash := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function StrToFNV64Def(const Str: String; Default: TFNV64): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.FromStringDef(Str,Default);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function CompareFNV64(A,B: TFNV64): Integer;
+var
+  HasherA:  TFNV64Hash;
+  HasherB:  TFNV64Hash;
+begin
+HasherA := TFNV64Hash.CreateAndInitFrom(A);
+try
+  HasherB := TFNV64Hash.CreateAndInitFrom(B);
+  try
+    Result := HasherA.Compare(HasherB);
+  finally
+    HasherB.Free;
+  end;
+finally
+  HasherA.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function SameFNV64(A,B: TFNV64): Boolean;
+var
+  HasherA:  TFNV64Hash;
+  HasherB:  TFNV64Hash;
+begin
+HasherA := TFNV64Hash.CreateAndInitFrom(A);
+try
+  HasherB := TFNV64Hash.CreateAndInitFrom(B);
+  try
+    Result := HasherA.Same(HasherB);
+  finally
+    HasherB.Free;
+  end;
+finally
+  HasherA.Free;
+end;
+end;
+
+{-------------------------------------------------------------------------------
+    Procedural interface - 64bit hash processing functions
+-------------------------------------------------------------------------------}
+
+Function BufferFNV64(Hash: TFNV64; const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.CreateAndInitFrom(Hash,HashAlgorithm);
+try
+  Hasher.Final(Buffer,Size);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function BufferFNV64(const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashBuffer(Buffer,Size);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function AnsiStringFNV64(const Str: AnsiString; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashAnsiString(Str);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function WideStringFNV64(const Str: WideString; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashWideString(Str);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function StringFNV64(const Str: String; Algorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.HashAlgorithm := Algorithm;
+  Hasher.HashString(Str);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function StreamFNV64(Stream: TStream; Count: Int64 = -1; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashStream(Stream,Count);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+//------------------------------------------------------------------------------
+
+Function FileFNV64(const FileName: String; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashFile(FileName);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
+end;
+end;
+
+{-------------------------------------------------------------------------------
+    Procedural interface - 64bit hash context functions
+-------------------------------------------------------------------------------}
+
+Function FNV64_Init(HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64Context;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+Hasher.HashAlgorithm := HashAlgorithm;
+Hasher.Init;
+Result := TFNV64Context(Hasher);
+end;
+
+//------------------------------------------------------------------------------
+
+procedure FNV64_Update(var Context: TFNV64Context; const Buffer; Size: TMemSize);
+begin
+TFNV64Hash(Context).Update(Buffer,Size);
+end;
+
+//------------------------------------------------------------------------------
+
+Function FNV64_Final(var Context: TFNV64Context; const Buffer; Size: TMemSize): TFNV64;
+begin
+FNV64_Update(Context,Buffer,Size);
+Result := FNV64_Final(Context);
+end;
+
+//------------------------------------------------------------------------------
+
+Function FNV64_Final(var Context: TFNV64Context): TFNV64;
+begin
+TFNV64Hash(Context).Final;
+Result := TFNV64Hash(Context).FNV64;
+FreeAndNil(TFNV64Hash(Context));
+end;
+
+//------------------------------------------------------------------------------
+
+Function FNV64_Hash(const Buffer; Size: TMemSize; HashAlgorithm: TFNVHashAlgorithm = algFNV1a): TFNV64;
+var
+  Hasher: TFNV64Hash;
+begin
+Hasher := TFNV64Hash.Create;
+try
+  Hasher.HashAlgorithm := HashAlgorithm;
+  Hasher.HashBuffer(Buffer,Size);
+  Result := Hasher.FNV64;
+finally
+  Hasher.Free;
 end;
 end;
 
